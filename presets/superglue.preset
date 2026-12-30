@@ -1,0 +1,32 @@
+pre 3 120.16 .707 0
+pre 1 169.462 .707 7.1932
+pre 0 435.185 .7 1.671
+pre 0 1575.88 .7 4.0057
+pre 2 7000 .707 11.522
+thresholdDb -30.1468
+ratio 1.92521
+kneeDb 17.3108
+attackMs 6.87724
+releaseMs 86.398
+drive 0.0665192
+bias 0.0511799
+post 3 70.006 .707 0
+post 1 208.292 .707 -1.7909
+post 0 327.45 3.1759 -0.70233
+post 0 3023.04 1.5411 1.7141
+post 0 8981.24 0.62103 -4.3248
+post 2 6016.53 .707 -8.696
+post 4 13805.5 .707 0
+outputDb 6.80573
+verbeq 3 448.464 .707 0
+verbeq 2 3918.85 .6 -6.087
+verbeq 4 15899.7 .707 0
+verbDb -28.1455
+verbSeconds 0.833644
+verbDampHz 3435.04
+preDelayMs 21.7887
+echoDb -19.2409
+echoFeedback 0.35
+echoBeats 1
+echoLowCut 322.497
+echoHighCut 1817.13

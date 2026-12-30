@@ -1,0 +1,16 @@
+pre 3 420 .8 0
+pre 3 420 .8 0
+pre 0 1700 1.2 7
+thresholdDb -32
+ratio 8
+kneeDb 4
+attackMs 1
+releaseMs 50
+drive 7
+bias .25
+post 3 420 .8 0
+post 4 2900 .9 0
+post 4 3100 .9 0
+outputDb 16
+lofiHz 7200
+lofiBits 7

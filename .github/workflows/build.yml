@@ -1,0 +1,161 @@
+# SPDX-FileCopyrightText: 2026 Dāvis (graavis)
+# SPDX-License-Identifier: AGPL-3.0-only
+name: Build
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PLUGINVAL: https://github.com/Tracktion/pluginval/releases/download/v2.0.0-beta3
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install ccache
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: ~/Library/Caches/ccache, key: "ccache-mac-${{ github.sha }}", restore-keys: ccache-mac- }
+      - name: Build
+        run: |
+          cmake -S . -B build -DBUILD_TESTS=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache
+          cmake --build build --parallel --target Kauns_AU Kauns_VST3 Tests UpdateTests
+      - name: Window and update tests
+        run: |
+          mkdir -p shots
+          "$(find build -name Tests -type f -perm +111)" "$PWD/shots"
+          "$(find build -name UpdateTests -type f -perm +111)"
+      - name: Make the installer
+        if: success() || failure()     # show every problem in one run
+        run: packaging/mac/build.sh
+      - name: Install with the installer, auval
+        if: success() || failure()     # show every problem in one run
+        run: |
+          installer -pkg dist/*.pkg -target CurrentUserHomeDirectory
+          P="$HOME/Library/Audio/Plug-Ins"
+          for f in "Components/Kauns.component" "VST3/Kauns.vst3"; do
+            A="$(lipo -archs "$P/$f/Contents/MacOS/Kauns")"; echo "$f: $A"; codesign --verify --strict "$P/$f"
+            case "$A" in *x86_64*arm64*|*arm64*x86_64*) ;; *) exit 1 ;; esac
+          done
+          killall -9 AudioComponentRegistrar || true
+          for i in 1 2 3 4 5 6; do auval -a | grep -q "aufx Kaun Dvis" && break; sleep 5; done
+          auval -strict -v aufx Kaun Dvis > auval.txt || true; tail -25 auval.txt; grep -q "AU VALIDATION SUCCEEDED" auval.txt
+      - name: pluginval
+        if: success() || failure()     # show every problem in one run
+        run: |
+          curl -fsSL --retry 3 -o pv.zip "$PLUGINVAL/pluginval_macOS.zip"
+          echo "d13c260110e9a1d375e9130e79d20439dcdc9f7d0cfcad74a29197dd78d84ac3  pv.zip" | shasum -a 256 -c -
+          unzip -q pv.zip -d pv; P="$HOME/Library/Audio/Plug-Ins"
+          for f in "Components/Kauns.component" "VST3/Kauns.vst3"; do pv/pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate "$P/$f"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: plugin-mac, path: dist, if-no-files-found: error, retention-days: 14 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: tests-mac, path: "shots\nauval.txt", retention-days: 7 }
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Build
+        run: |
+          cmake -S . -B build -DBUILD_TESTS=ON -A x64
+          cmake --build build --config Release --parallel --target Kauns_VST3 Tests UpdateTests
+      - name: Window and update tests
+        run: |
+          mkdir -p shots
+          "$(find build -name Tests.exe -path '*artefacts*')" "$(cygpath -w "$PWD/shots")"
+          "$(find build -name UpdateTests.exe -path '*artefacts*')"
+      - name: Make the installer
+        if: success() || failure()     # show every problem in one run
+        run: packaging/win/build.sh
+      - name: Install with the installer, twice
+        if: success() || failure()     # show every problem in one run
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem build/package -Recurse -Filter "*Setup.exe").FullName
+          foreach ($i in 1, 2) { $p = Start-Process $setup /S -Wait -PassThru; if ($p.ExitCode) { throw "installer: $($p.ExitCode)" } }
+          Get-ChildItem "C:/Program Files/Common Files/VST3/Kauns.vst3" -Recurse -File | ForEach-Object FullName
+          $info = Get-Content "C:/Program Files/Common Files/VST3/Kauns.vst3/Contents/Resources/moduleinfo.json" -Raw -Encoding utf8
+          if (-not $info.Contains("D$([char]0x101)vis")) { $info; throw "the maker's name is garbled" }
+          Get-ItemProperty "HKLM:/Software/Microsoft/Windows/CurrentVersion/Uninstall/Kauns" | Format-List DisplayName, DisplayVersion, UninstallString, EstimatedSize
+      - name: pluginval
+        if: success() || failure()     # show every problem in one run
+        run: |
+          curl -fsSL --retry 3 -o pv.zip "$PLUGINVAL/pluginval_Windows.zip"
+          echo "da158e918b60430c6a5223cd99cc2e746bda604e583258c400898caf4e95c523  pv.zip" | sha256sum -c -
+          7z x pv.zip -opv > /dev/null
+          pv/pluginval.exe --strictness-level 10 --validate "C:\Program Files\Common Files\VST3\Kauns.vst3"
+      - name: Uninstall
+        if: success() || failure()     # show every problem in one run
+        shell: pwsh
+        run: |
+          Start-Process "C:/Program Files/Kauns/Uninstall.exe" "/S _?=C:\Program Files\Kauns" -Wait
+          if (Test-Path "C:/Program Files/Common Files/VST3/Kauns.vst3") { throw "the plugin is still there" }
+          if (Test-Path "HKLM:/Software/Microsoft/Windows/CurrentVersion/Uninstall/Kauns") { throw "still listed under Apps" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: plugin-windows, path: dist, if-no-files-found: error, retention-days: 14 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: tests-windows, path: shots, retention-days: 7 }
+
+  linux:
+    runs-on: ubuntu-22.04     # the oldest system it should run on
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ccache ninja-build pkg-config xvfb zip libasound2-dev libjack-jackd2-dev libcurl4-openssl-dev libfontconfig1-dev libfreetype-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev > /dev/null
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: ~/.cache/ccache, key: "ccache-linux-${{ github.sha }}", restore-keys: ccache-linux- }
+      - name: Build
+        run: |
+          cmake -S . -B build -DBUILD_TESTS=ON -G Ninja -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build build --target Kauns_VST3 Tests UpdateTests
+      - name: Window and update tests
+        run: |
+          mkdir -p shots
+          xvfb-run -a "$(find build -name Tests -type f -perm /111)" "$PWD/shots"
+          xvfb-run -a "$(find build -name UpdateTests -type f -perm /111)"
+      - name: Make the download and install from it, twice
+        run: |
+          packaging/linux/build.sh; mkdir -p unpacked; tar -xzf dist/*.tar.gz -C unpacked
+          unpacked/*/install.sh; unpacked/*/install.sh
+      - name: Uninstall
+        run: unpacked/*/install.sh remove; test ! -e "$HOME/.vst3/Kauns.vst3"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: plugin-linux, path: dist, if-no-files-found: error, retention-days: 14 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: tests-linux, path: shots, retention-days: 7 }
+
+  # pluginval needs a newer Linux than the oldest one supported, so it gets the finished download on one.
+  linux-pluginval:
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: plugin-linux, path: dist }
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libasound2t64 libcurl4t64 libfontconfig1 libfreetype6 libx11-6 libxcomposite1 libxcursor1 libxext6 libxi6 libxinerama1 libxrandr2 libxrender1 > /dev/null
+      - name: Install and run pluginval
+        run: |
+          mkdir unpacked; tar -xzf dist/*.tar.gz -C unpacked; unpacked/*/install.sh
+          curl -fsSL --retry 3 -o pv.zip "$PLUGINVAL/pluginval_Linux.zip"
+          echo "2e23d311c8c2664457b11be8f6cf4ed29cfdc08765c71c43934a1ed3360f118f  pv.zip" | sha256sum -c -
+          unzip -q pv.zip -d pv; chmod +x pv/pluginval
+          xvfb-run -a pv/pluginval --strictness-level 10 --validate "$HOME/.vst3/Kauns.vst3"

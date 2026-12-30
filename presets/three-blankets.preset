@@ -1,0 +1,19 @@
+pre 3 60 .707 0
+pre 1 220 .707 4
+thresholdDb -28
+ratio 2.2
+kneeDb 14
+attackMs 20
+releaseMs 160
+drive .4
+post 0 450 .7 2
+post 0 3000 .7 -5
+post 4 3200 .6 0
+outputDb 7
+chorusMix .85
+chorusHz .45
+chorusMs 3.2
+verbeq 4 1800 .707 0
+verbDb -36
+verbSeconds .5
+verbDampHz 1800

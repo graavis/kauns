@@ -1,0 +1,20 @@
+pre 3 90 .707 0
+pre 0 300 .8 -2
+thresholdDb -30
+ratio 5
+kneeDb 8
+attackMs 4
+releaseMs 70
+drive .8
+bias 0.05
+post 0 1600 .8 3
+post 0 450 .9 -5
+post 2 9000 .707 5
+outputDb 11
+doubleDb -1
+doubleCents 11
+doubleMs 24
+verbeq 3 400 .707 0
+verbDb -40
+verbSeconds .3
+verbDampHz 7000
