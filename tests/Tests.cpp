@@ -114,9 +114,11 @@ int main(int argc, char** argv) {
             for (auto y : { 42, 553, 652 }) { const auto r = ink(img, { 0, y, 600, 28 }); margins = margins && std::abs(r.getStart() - 48) <= 2 && std::abs(r.getEnd() - 552) <= 2; }
         }
         check(names && notes && rows, "preset name, description and count sit on the centre line"); check(arrows, "preset names stay clear of the arrows"); check(margins, "48 px margins on the top, preset and bottom rows");
-        setParam(p, "blend", 50); settle(); const auto calm = shot("plain"); setParam(p, "blend", 70); e.frame(now += 0.016); e.frame(now += 0.05); const auto mid = shot("snap-midway"); e.frame(now += 0.08); const auto done = shot("snap-done"); settle(); const auto later = shot("snap-later");
+        e.calm = [] { return false; };                          // whatever this computer is set to
+        setParam(p, "blend", 50); settle(); shot("plain"); setParam(p, "blend", 70); e.frame(now += 0.016); e.frame(now += 0.05); const auto mid = shot("snap-midway"); e.frame(now += 0.08); const auto done = shot("snap-done"); settle(); const auto later = shot("snap-later");
         auto same = [](const Image& a, const Image& b) { for (int y = 0; y < a.getHeight(); y += 3) for (int x = 0; x < a.getWidth(); x += 3) if (a.getPixelAt(x, y) != b.getPixelAt(x, y)) return false; return true; };
         check(! same(mid, done) && same(done, later), "the face finishes its snap in 120 ms and then holds still");
+        e.calm = [] { return true; }; setParam(p, "blend", 50); const auto still = e.createComponentSnapshot(e.getLocalBounds()); settle(); check(same(still, e.createComponentSnapshot(e.getLocalBounds())), "with reduced motion the face switches at once"); e.calm = [] { return false; };
         setParam(p, "blend", 65); e.frame(now += 0.016); const auto a65 = e.createComponentSnapshot({ 180, 150, 240, 300 }); setParam(p, "blend", 78); e.frame(now += 0.016); check(same(a65, e.createComponentSnapshot({ 180, 150, 240, 300 })), "it doesn't morph between switches");
         e.showAbout(); shot("about"); check(std::abs(e.pill.getBounds().toFloat().getCentreX() - 300) < 0.01f && std::abs(e.pill.textArea().getCentreX() - 300) < 0.01f, "version box is centred");
         e.showList(); shot("list");

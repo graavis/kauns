@@ -95,6 +95,7 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
     void frame(double now);
+    std::function<bool()> calm;                               // the system asks for less motion
     void showAbout();
     void showList();
     ui::Pill pill;

@@ -201,6 +201,7 @@ VoiceEditor::VoiceEditor(VoiceProcessor& p)
           preset = jlimit(0, (int) kPresets.size() - 1, roundToInt(v)); name.setButtonText(String::fromUTF8(kPresets[(size_t) preset].name));
           name.setTitle(name.getButtonText() + ", show all presets"); root.repaint();
       }) {
+    calm = [] { return reducedMotion(); };
     setOpaque(true); addAndMakeVisible(root); root.setBounds(0, 0, ui::W, ui::H); root.setInterceptsMouseClicks(false, true);
     root.addAndMakeVisible(face); face.setBounds(80, 86, 440, 440);              // room around the disc for the pointer
     root.addAndMakeVisible(title); title.setBounds(47, 42, roundToInt(widthOf(ui::font(17, true, -0.01f), "Kauns")) + 1, 28); title.setTitle("Version and update checks");
@@ -211,7 +212,7 @@ VoiceEditor::VoiceEditor(VoiceProcessor& p)
     root.addChildComponent(list); list.setBounds(root.getLocalBounds()); root.addChildComponent(pill);
     for (Button* b : std::initializer_list<Button*> { &title, &name, &previous, &next }) b->setMouseCursor(MouseCursor::PointingHandCursor);
 
-    face.onValueChange = [this] { const auto was = root.getProperties()["face"]; const int now = ui::faceFor(face.getValue()); if (! was.equals(now)) root.getProperties().set("face", now); face.follow(reducedMotion()); root.repaint(); };
+    face.onValueChange = [this] { const auto was = root.getProperties()["face"]; const int now = ui::faceFor(face.getValue()); if (! was.equals(now)) root.getProperties().set("face", now); face.follow(calm()); root.repaint(); };
     input.onValueChange = [this] { levelMoved(input, "In"); }; output.onValueChange = [this] { levelMoved(output, "Out"); };
     input.onDragEnd = output.onDragEnd = [this] { levelText = {}; root.repaint(); };
     previous.onClick = [this] { step(-1); }; next.onClick = [this] { step(1); }; name.onClick = [this] { showList(); };
