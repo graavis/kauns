@@ -5,7 +5,7 @@
  #include <objc/message.h>
  #include <objc/runtime.h>
 #elif JUCE_WINDOWS
- #include <windows.h>
+extern "C" __declspec(dllimport) int __stdcall SystemParametersInfoW(unsigned, unsigned, void*, unsigned);   // windows.h brings its own Rectangle and small
 #endif
 using namespace juce;
 
